@@ -1,11 +1,15 @@
 import asyncio
+from uuid import UUID
 
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.auth import password_hash
 from app.config import Settings
 from app.database import Database
 from app.demo_data import OTHER_STORE_ID, PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
-from app.models import Product, Stock, Store
+from app.models import Product, Stock, Store, User
 
 
 async def seed(database: Database):
@@ -49,6 +53,29 @@ async def seed(database: Database):
                     )
                     .on_conflict_do_nothing()
                 )
+        existing = set(await db.scalars(select(User.username)))
+        accounts = [
+            (1001, "buyer", "customer", None),
+            (1002, "buyer-two", "customer", None),
+            (1003, "staff", "staff", STORE_ID),
+            (1004, "staff-north", "staff", OTHER_STORE_ID),
+        ]
+        accounts += [
+            (1100 + i, f"buyer-{i:02d}", "customer", None) for i in range(1, 21)
+        ]
+        for number, username, role, store_id in accounts:
+            if username in existing:
+                continue
+            encoded = await run_in_threadpool(password_hash.hash, "demo-password")
+            db.add(
+                User(
+                    id=UUID(int=number),
+                    username=username,
+                    role=role,
+                    store_id=store_id,
+                    password_hash=encoded,
+                )
+            )
 
 
 async def main():
