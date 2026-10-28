@@ -1,6 +1,8 @@
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class StoreRead(BaseModel):
@@ -33,5 +35,49 @@ class UserRead(BaseModel):
     username: str
     role: str
     store_id: UUID | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OrderItemCreate(BaseModel):
+    product_id: UUID
+    quantity: int = Field(gt=0, le=1000, strict=True)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OrderCreate(BaseModel):
+    store_id: UUID
+    items: list[OrderItemCreate] = Field(min_length=1, max_length=20)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("items")
+    @classmethod
+    def unique_products(cls, items):
+        product_ids = [item.product_id for item in items]
+        if len(product_ids) != len(set(product_ids)):
+            raise ValueError("каждый товар указываем один раз")
+        return items
+
+
+class OrderItemRead(BaseModel):
+    product_id: UUID
+    product_name: str
+    quantity: int
+    price_minor: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OrderRead(BaseModel):
+    id: UUID
+    user_id: UUID
+    store_id: UUID
+    status: Literal["reserved", "confirmed", "cancelled", "expired"]
+    created_at: datetime
+    expires_at: datetime
+    total_minor: int
+    items: list[OrderItemRead]
 
     model_config = ConfigDict(from_attributes=True)

@@ -1,7 +1,15 @@
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -57,3 +65,42 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(16))
     store_id: Mapped[UUID | None] = mapped_column(ForeignKey("stores.id"))
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('reserved', 'confirmed', 'cancelled', 'expired')",
+            name="ck_order_status",
+        ),
+        CheckConstraint("total_minor >= 0", name="ck_order_total"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    store_id: Mapped[UUID] = mapped_column(ForeignKey("stores.id"))
+    status: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    total_minor: Mapped[int] = mapped_column(BigInteger)
+    items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="order", lazy="raise", order_by="OrderItem.product_id"
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        UniqueConstraint("order_id", "product_id", name="uq_order_item_product"),
+        CheckConstraint("quantity > 0", name="ck_order_item_quantity"),
+        CheckConstraint("price_minor >= 0", name="ck_order_item_price"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"))
+    product_name: Mapped[str] = mapped_column(String(120))
+    quantity: Mapped[int]
+    price_minor: Mapped[int] = mapped_column(BigInteger)
+    order: Mapped[Order] = relationship(back_populates="items", lazy="raise")
