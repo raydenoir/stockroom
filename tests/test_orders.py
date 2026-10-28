@@ -1,0 +1,70 @@
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select
+
+from app.demo_data import PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
+from app.models import Order, Product, Stock
+
+
+def order_body(quantity=1, product_id=PRODUCT_ID):
+    return {
+        "store_id": str(STORE_ID),
+        "items": [{"product_id": str(product_id), "quantity": quantity}],
+    }
+
+
+async def test_reserve_stock_and_snapshot_price(client, database, actors, headers):
+    response = await client.post(
+        "/api/orders", json=order_body(2), headers=headers(actors["buyer"])
+    )
+    assert response.status_code == 201
+    order = response.json()
+    assert order["total_minor"] == 700000
+    async with database.sessions() as db, db.begin():
+        product = await db.get(Product, PRODUCT_ID)
+        product.price_minor = 999999
+        product.name = "Новое название"
+        stock = await db.get(Stock, (STORE_ID, PRODUCT_ID))
+        assert stock.reserved == 2
+        assert stock.on_hand == 5
+    detail = await client.get(
+        response.headers["Location"], headers=headers(actors["buyer"])
+    )
+    assert detail.json()["items"][0]["price_minor"] == 350000
+    assert detail.json()["items"][0]["product_name"] == "Клавиатура"
+    assert UUID(order["id"])
+
+
+async def test_insufficient_second_item_rolls_back_the_whole_order(
+    client, database, actors, headers
+):
+    body = order_body(2)
+    body["items"].append({"product_id": str(SECOND_PRODUCT_ID), "quantity": 6})
+    response = await client.post(
+        "/api/orders", json=body, headers=headers(actors["buyer"])
+    )
+    assert response.status_code == 409
+    async with database.sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(Order)) == 0
+        stock = await db.get(Stock, (STORE_ID, PRODUCT_ID))
+        assert stock.reserved == 0
+
+
+async def test_order_is_visible_to_owner_and_own_store_staff(client, actors, headers):
+    response = await client.post(
+        "/api/orders", json=order_body(), headers=headers(actors["buyer"])
+    )
+    url = response.headers["Location"]
+    assert (await client.get(url, headers=headers(actors["staff"]))).status_code == 200
+    for name in ("other_buyer", "other_staff"):
+        assert (await client.get(url, headers=headers(actors[name]))).status_code == 404
+    assert (
+        await client.get(f"/api/orders/{uuid4()}", headers=headers(actors["buyer"]))
+    ).status_code == 404
+
+
+async def test_staff_cannot_reserve_as_a_customer(client, actors, headers):
+    response = await client.post(
+        "/api/orders", json=order_body(), headers=headers(actors["staff"])
+    )
+    assert response.status_code == 403

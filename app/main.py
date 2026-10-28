@@ -11,6 +11,7 @@ from app.catalog import router as catalog_router
 from app.config import Settings
 from app.database import Database, get_db
 from app.errors import ServiceError
+from app.orders import router as orders_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Stockroom", lifespan=lifespan)
     app.include_router(catalog_router)
     app.include_router(auth_router)
+    app.include_router(orders_router)
 
     @app.exception_handler(ServiceError)
     async def service_error(request, error: ServiceError):
