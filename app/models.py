@@ -6,8 +6,10 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -76,6 +78,12 @@ class Order(Base):
         ),
         CheckConstraint("total_minor >= 0", name="ck_order_total"),
         UniqueConstraint("user_id", "idempotency_key", name="uq_order_user_key"),
+        Index(
+            "ix_orders_due",
+            "expires_at",
+            "id",
+            postgresql_where=text("status = 'reserved'"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

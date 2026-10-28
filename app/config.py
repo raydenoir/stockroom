@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     token_hours: int = Field(default=8, ge=1, le=24)
     reservation_seconds: int = Field(default=900, ge=1, le=86400)
+    expiry_interval_seconds: float = Field(default=2, gt=0, le=60)
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
