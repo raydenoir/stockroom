@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
-from app.config import Settings
+from app.config import DatabaseSettings
 from app.database import Database
 from app.models import Order
 from app.order_service import finish_order
@@ -39,7 +39,7 @@ async def expire_reservations(database: Database, limit: int = 100) -> int:
 
 
 async def run(once: bool, limit: int):
-    settings = Settings()
+    settings = DatabaseSettings()
     database = Database(settings.database_url)
     try:
         if once:

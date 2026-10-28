@@ -1,6 +1,90 @@
 name: stockroom
 
+x-runtime: &runtime
+  image: ${STOCKROOM_IMAGE:-stockroom:local}
+  pull_policy: never
+
+x-database-env: &database-env
+  DATABASE_URL: postgresql+asyncpg://stockroom:stockroom@postgres:5432/stockroom_demo
+  POOL_SIZE: ${POOL_SIZE:-10}
+  POOL_OVERFLOW: ${POOL_OVERFLOW:-5}
+  POOL_TIMEOUT_SECONDS: ${POOL_TIMEOUT_SECONDS:-5}
+  LOCK_TIMEOUT_MS: ${LOCK_TIMEOUT_MS:-5000}
+  STATEMENT_TIMEOUT_MS: ${STATEMENT_TIMEOUT_MS:-10000}
+
+x-app-env: &runtime-env
+    <<: *database-env
+    JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    RESERVATION_SECONDS: ${RESERVATION_SECONDS:-900}
+    EXPIRY_INTERVAL_SECONDS: ${EXPIRY_INTERVAL_SECONDS:-2}
+    QUOTE_TIMEOUT_SECONDS: ${QUOTE_TIMEOUT_SECONDS:-0.5}
+    QUOTE_CONCURRENCY: ${QUOTE_CONCURRENCY:-4}
+    DELIVERY_URLS: '{"north":"http://delivery:8000/providers/north/quote","south":"http://delivery:8000/providers/south/quote"}'
+
 services:
+  api:
+    <<: *runtime
+    environment: *runtime-env
+    pull_policy: build
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "127.0.0.1:${API_PORT:-18080}:8000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      delivery:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    <<: *runtime
+    environment: *database-env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seed:
+    <<: *runtime
+    environment: *database-env
+    command: ["python", "-m", "app.seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *runtime
+    environment:
+      <<: *database-env
+      EXPIRY_INTERVAL_SECONDS: ${EXPIRY_INTERVAL_SECONDS:-2}
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  delivery:
+    <<: *runtime
+    environment:
+      STUB_CONTROL_KEY: ${STUB_CONTROL_KEY:-local-stub-control}
+    command: ["uvicorn", "delivery_stub.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:${DELIVERY_PORT:-18081}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -8,7 +92,7 @@ services:
       POSTGRES_USER: stockroom
       POSTGRES_PASSWORD: stockroom
     ports:
-      - "127.0.0.1:25432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-25432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -25,7 +109,7 @@ services:
       POSTGRES_USER: stockroom
       POSTGRES_PASSWORD: stockroom
     ports:
-      - "127.0.0.1:25433:5432"
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-25433}:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -33,6 +117,20 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+
+  test-runner:
+    profiles: [test]
+    image: stockroom:test-local
+    build:
+      context: .
+      target: test
+    environment:
+      <<: *runtime-env
+      DATABASE_URL: postgresql+asyncpg://stockroom:stockroom@postgres-test:5432/stockroom_test
+      TEST_DATABASE_URL: postgresql+asyncpg://stockroom:stockroom@postgres-test:5432/stockroom_test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
 
 volumes:
   postgres-data:

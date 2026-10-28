@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import password_hash
-from app.config import Settings
+from app.config import DatabaseSettings
 from app.database import Database
 from app.demo_data import OTHER_STORE_ID, PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
 from app.models import Product, Stock, Store, User
@@ -79,7 +79,7 @@ async def seed(database: Database):
 
 
 async def main():
-    settings = Settings()
+    settings = DatabaseSettings()
     if settings.database_name() not in {"stockroom_demo", "stockroom_test"}:
         raise SystemExit("seed requires stockroom_demo or stockroom_test")
     database = Database(settings.database_url)
