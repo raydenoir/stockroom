@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from app.catalog import router as catalog_router
 from app.config import Settings
 from app.database import Database, get_db
 from app.errors import ServiceError
+from app.observability import RequestLogMiddleware
 from app.orders import router as orders_router
 from app.quotes import QuoteService
 from app.quotes import router as quotes_router
@@ -51,6 +53,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await database.engine.dispose()
 
     app = FastAPI(title="Stockroom", lifespan=lifespan)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    app.add_middleware(RequestLogMiddleware)
     app.include_router(catalog_router)
     app.include_router(auth_router)
     app.include_router(orders_router)

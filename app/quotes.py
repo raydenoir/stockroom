@@ -1,13 +1,17 @@
 import asyncio
+import logging
+from collections import Counter
 
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.auth import current_user
 from app.errors import ServiceError
+from app.observability import request_id
 from app.schemas import DeliveryQuote, QuoteResult
 
 router = APIRouter(prefix="/api/delivery", tags=["delivery"])
+logger = logging.getLogger(__name__)
 
 
 class QuoteService:
@@ -22,6 +26,16 @@ class QuoteService:
         self.urls = urls
         self.timeout = timeout
         self.semaphore = asyncio.Semaphore(concurrency)
+        self.outcomes = {provider: Counter() for provider in urls}
+
+    def outcome(self, provider: str, status: str, quote: DeliveryQuote | None = None):
+        self.outcomes[provider][status] += 1
+        logger.info(
+            "request_id=%s provider=%s outcome=%s", request_id.get(), provider, status
+        )
+        return QuoteResult(
+            provider=provider, status=status, **(quote.model_dump() if quote else {})
+        )
 
     async def fetch(
         self, provider: str, url: str, postcode: str, deadline: float
@@ -49,13 +63,16 @@ class QuoteService:
                             raise ValueError("provider response is too large")
                         body.extend(chunk)
                     quote = DeliveryQuote.model_validate_json(body)
-            return QuoteResult(provider=provider, status="ok", **quote.model_dump())
+            return self.outcome(provider, "ok", quote)
         except (TimeoutError, httpx.TimeoutException):
-            return QuoteResult(provider=provider, status="timeout")
+            return self.outcome(provider, "timeout")
         except httpx.HTTPError:
-            return QuoteResult(provider=provider, status="unavailable")
+            return self.outcome(provider, "unavailable")
         except ValueError:
-            return QuoteResult(provider=provider, status="invalid_response")
+            return self.outcome(provider, "invalid_response")
+        except asyncio.CancelledError:
+            self.outcomes[provider]["cancelled"] += 1
+            raise
 
     async def get_quotes(self, postcode: str) -> list[QuoteResult]:
         deadline = asyncio.get_running_loop().time() + self.timeout

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,37 @@ from app.models import Order, OrderEvent, OrderItem, User
 from app.schemas import SalesItem, SalesReport
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
+
+
+@router.get("/operations", summary="Состояние резервов своего магазина")
+async def operations(
+    request: Request,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if user.role != "staff":
+        raise ServiceError(403, "staff_required", "Раздел доступен сотрудникам")
+    now = await db.scalar(select(func.clock_timestamp()))
+    reserved, overdue, oldest = (
+        await db.execute(
+            select(
+                func.count(Order.id),
+                func.count(Order.id).filter(Order.expires_at <= now),
+                func.min(Order.expires_at).filter(Order.expires_at <= now),
+            ).where(Order.store_id == user.store_id, Order.status == "reserved")
+        )
+    ).one()
+    return {
+        "reserved_orders": reserved,
+        "overdue_orders": overdue,
+        "oldest_overdue_seconds": round(max(0, (now - oldest).total_seconds()), 3)
+        if oldest
+        else 0,
+        "quote_outcomes": {
+            name: dict(counts)
+            for name, counts in request.app.state.quotes.outcomes.items()
+        },
+    }
 
 
 @router.get(

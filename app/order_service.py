@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
@@ -10,8 +12,11 @@ from sqlalchemy.orm import selectinload
 
 from app.errors import ServiceError
 from app.models import Order, OrderEvent, OrderItem, Product, Stock, Store, User
+from app.observability import request_id
 from app.pagination import decode_cursor, encode_cursor
 from app.schemas import OrderCreate, OrderPage, OrderRead, OrderSummary
+
+logger = logging.getLogger(__name__)
 
 
 def visible_orders(user: User):
@@ -83,7 +88,7 @@ async def reserve(
             json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         now = await db.scalar(select(func.clock_timestamp()))
-        # при гонке один запрос вставляет заказ, остальные ждут его транзакцию
+        # оставляем выбор победителя уникальному ограничению в базе
         order = await db.scalar(
             insert(Order)
             .values(
@@ -114,6 +119,7 @@ async def reserve(
             return await read_order(db, existing.id, user), False
         quantities = {item.product_id: item.quantity for item in data.items}
         # блокируем остатки в одном порядке, чтобы не замкнуть ожидание двух заказов
+        lock_started = time.perf_counter()
         rows = (
             await db.execute(
                 select(Stock, Product)
@@ -125,6 +131,12 @@ async def reserve(
                 .with_for_update(of=Stock)
             )
         ).all()
+        logger.info(
+            "request_id=%s store_id=%s stock_lock_query_ms=%.2f",
+            request_id.get(),
+            data.store_id,
+            (time.perf_counter() - lock_started) * 1000,
+        )
         if len(rows) != len(quantities):
             raise ServiceError(404, "product_not_found", "Товар не найден в магазине")
         for stock, product in rows:
