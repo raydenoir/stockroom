@@ -1,9 +1,43 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Stockroom")
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings
+from app.database import Database, get_db
 
 
-@app.get("/health", summary="Проверка API")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        database = Database(settings.database_url)
+        app.state.database = database
+        app.state.settings = settings
+        try:
+            yield
+        finally:
+            await database.engine.dispose()
+
+    app = FastAPI(title="Stockroom", lifespan=lifespan)
+
+    @app.get("/health", summary="Проверка API")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/ready", summary="Проверка подключения к БД")
+    async def ready(db: AsyncSession = Depends(get_db)) -> JSONResponse:
+        try:
+            await db.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return JSONResponse({"status": "error", "database": "unavailable"}, 503)
+        return JSONResponse({"status": "ok", "database": "ok"})
+
+    return app
+
+
+app = create_app()

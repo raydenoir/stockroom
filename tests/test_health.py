@@ -15,4 +15,3 @@ def test_health():
         assert response.json() == {"status": "ok"}
 
     asyncio.run(request())
-
