@@ -1,15 +1,27 @@
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
 from app.database import get_db
 from app.models import User
-from app.order_service import read_order, reserve, transition
-from app.schemas import OrderCreate, OrderRead
+from app.order_service import list_orders, read_order, reserve, transition
+from app.schemas import OrderCreate, OrderPage, OrderRead
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+
+@router.get("", response_model=OrderPage, summary="Свои заказы или очередь магазина")
+async def get_orders(
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=512),
+    status: Literal["reserved", "confirmed", "cancelled", "expired"] | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await list_orders(db, user, limit, cursor, status)
 
 
 @router.post(

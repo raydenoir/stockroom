@@ -79,7 +79,7 @@ class OrderEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class OrderRead(BaseModel):
+class OrderSummary(BaseModel):
     id: UUID
     user_id: UUID
     store_id: UUID
@@ -88,6 +88,14 @@ class OrderRead(BaseModel):
     expires_at: datetime
     total_minor: int
     items: list[OrderItemRead]
-    history: list[OrderEventRead]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class OrderRead(OrderSummary):
+    history: list[OrderEventRead]
+
+
+class OrderPage(BaseModel):
+    items: list[OrderSummary]
+    next_cursor: str | None

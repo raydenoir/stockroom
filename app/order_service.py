@@ -3,14 +3,15 @@ from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.errors import ServiceError
 from app.models import Order, OrderEvent, OrderItem, Product, Stock, Store, User
-from app.schemas import OrderCreate, OrderRead
+from app.pagination import decode_cursor, encode_cursor
+from app.schemas import OrderCreate, OrderPage, OrderRead, OrderSummary
 
 
 def visible_orders(user: User):
@@ -30,6 +31,38 @@ async def read_order(db: AsyncSession, order_id: UUID, user: User) -> OrderRead:
     if order is None:
         raise ServiceError(404, "order_not_found", "Заказ не найден")
     return OrderRead.model_validate(order)
+
+
+async def list_orders(
+    db: AsyncSession,
+    user: User,
+    limit: int = 20,
+    cursor: str | None = None,
+    status: str | None = None,
+) -> OrderPage:
+    statement = visible_orders(user)
+    if status is not None:
+        statement = statement.where(Order.status == status)
+    if cursor:
+        created_at, order_id = decode_cursor(cursor)
+        statement = statement.where(
+            tuple_(Order.created_at, Order.id) < (created_at, order_id)
+        )
+    orders = list(
+        await db.scalars(
+            statement.order_by(Order.created_at.desc(), Order.id.desc())
+            .limit(limit + 1)
+            .options(selectinload(Order.items))
+        )
+    )
+    page = orders[:limit]
+    next_cursor = None
+    if len(orders) > limit:
+        next_cursor = encode_cursor(page[-1].created_at, page[-1].id)
+    return OrderPage(
+        items=[OrderSummary.model_validate(order) for order in page],
+        next_cursor=next_cursor,
+    )
 
 
 async def reserve(

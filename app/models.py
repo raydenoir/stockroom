@@ -84,6 +84,10 @@ class Order(Base):
             "id",
             postgresql_where=text("status = 'reserved'"),
         ),
+        Index("ix_orders_user_created", "user_id", "created_at", "id"),
+        Index(
+            "ix_orders_store_status_created", "store_id", "status", "created_at", "id"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
