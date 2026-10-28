@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -12,6 +13,8 @@ from app.config import Settings
 from app.database import Database, get_db
 from app.errors import ServiceError
 from app.orders import router as orders_router
+from app.quotes import QuoteService
+from app.quotes import router as quotes_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -22,15 +25,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         database = Database(settings.database_url)
         app.state.database = database
         app.state.settings = settings
+        client = httpx.AsyncClient(
+            timeout=5,
+            trust_env=False,
+            follow_redirects=False,
+            limits=httpx.Limits(max_connections=settings.quote_concurrency),
+        )
+        app.state.quotes = QuoteService(
+            client,
+            {name: str(url) for name, url in settings.delivery_urls.items()},
+            settings.quote_timeout_seconds,
+            settings.quote_concurrency,
+        )
         try:
             yield
         finally:
+            await client.aclose()
             await database.engine.dispose()
 
     app = FastAPI(title="Stockroom", lifespan=lifespan)
     app.include_router(catalog_router)
     app.include_router(auth_router)
     app.include_router(orders_router)
+    app.include_router(quotes_router)
 
     @app.exception_handler(ServiceError)
     async def service_error(request, error: ServiceError):

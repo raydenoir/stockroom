@@ -99,3 +99,17 @@ class OrderRead(OrderSummary):
 class OrderPage(BaseModel):
     items: list[OrderSummary]
     next_cursor: str | None
+
+
+class DeliveryQuote(BaseModel):
+    price_minor: int = Field(ge=0, le=100000000, strict=True)
+    eta_days: int = Field(ge=0, le=30, strict=True)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class QuoteResult(BaseModel):
+    provider: str
+    status: Literal["ok", "timeout", "unavailable", "invalid_response"]
+    price_minor: int | None = None
+    eta_days: int | None = None
