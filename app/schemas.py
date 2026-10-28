@@ -113,3 +113,16 @@ class QuoteResult(BaseModel):
     status: Literal["ok", "timeout", "unavailable", "invalid_response"]
     price_minor: int | None = None
     eta_days: int | None = None
+
+
+class SalesItem(BaseModel):
+    product_id: UUID
+    product_name: str
+    quantity: int
+    revenue_minor: int
+
+
+class SalesReport(BaseModel):
+    orders_count: int
+    revenue_minor: int
+    items: list[SalesItem]

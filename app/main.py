@@ -19,6 +19,7 @@ from app.errors import ServiceError
 from app.orders import router as orders_router
 from app.quotes import QuoteService
 from app.quotes import router as quotes_router
+from app.reports import router as reports_router
 from app.web import page
 from app.web import router as web_router
 
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(orders_router)
     app.include_router(quotes_router)
+    app.include_router(reports_router)
     app.include_router(web_router)
     app.mount(
         "/static",
