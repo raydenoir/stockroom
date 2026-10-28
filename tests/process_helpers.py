@@ -20,9 +20,10 @@ async def stop_process(process):
 
 
 @asynccontextmanager
-async def serve(module, port, database_url):
+async def serve(module, port, database_url, extra_env=None):
     environment = os.environ.copy()
     environment["DATABASE_URL"] = database_url
+    environment.update(extra_env or {})
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",

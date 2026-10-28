@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.auth import current_user
+from app.errors import ServiceError
 from app.schemas import DeliveryQuote, QuoteResult
 
 router = APIRouter(prefix="/api/delivery", tags=["delivery"])
@@ -71,6 +72,30 @@ class QuoteService:
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
+async def wait_for_disconnect(request: Request):
+    while True:
+        message = await request.receive()
+        if message["type"] == "http.disconnect":
+            return
+
+
+async def quotes_for_request(request: Request, postcode: str) -> list[QuoteResult]:
+    quotes_task = asyncio.create_task(request.app.state.quotes.get_quotes(postcode))
+    disconnect_task = asyncio.create_task(wait_for_disconnect(request))
+    tasks = [quotes_task, disconnect_task]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if quotes_task in done:
+            return await quotes_task
+        raise ServiceError(499, "client_disconnected", "Запрос отменён")
+    finally:
+        # дожидаемся отмены дочерних запросов до освобождения обработчика
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 @router.get(
     "/quotes",
     response_model=list[QuoteResult],
@@ -78,4 +103,4 @@ class QuoteService:
     dependencies=[Depends(current_user)],
 )
 async def quotes(request: Request, postcode: str = Query(pattern=r"^[0-9]{6}$")):
-    return await request.app.state.quotes.get_quotes(postcode)
+    return await quotes_for_request(request, postcode)
