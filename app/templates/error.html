@@ -3,7 +3,8 @@
 <section class="login-panel">
   <h1>Не удалось выполнить действие</h1>
   <p role="alert">{{ message }}</p>
-  <a href="/">Вернуться к работе</a>
+  {% if incident_id %}<p class="muted">Код запроса <code>{{ incident_id }}</code></p>{% endif %}
+  <a href="{{ '/staff' if user and user.role == 'staff' else '/' }}">{{ 'Открыть очередь магазина' if user and user.role == 'staff' else 'Вернуться в каталог' }}</a>
 </section>
 {% endblock %}
 

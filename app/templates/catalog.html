@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Каталог · Stockroom{% endblock %}
+{% block content %}
+<p class="eyebrow">Покупатель</p>
+<h1>Товары в магазине</h1>
+<p class="muted">Выберите товар и количество. Резерв действует до указанного в заказе времени.</p>
+{% if error %}<p class="notice error" role="alert">{{ error }}. Проверьте актуальное наличие ниже и измените количество.</p>{% endif %}
+<form method="get" action="/" class="toolbar">
+  <label>Магазин<select name="store_id">
+    {% for store in stores %}<option value="{{ store.id }}" {% if selected == store.id %}selected{% endif %}>{{ store.name }}</option>{% endfor %}
+  </select></label>
+  <button class="secondary" type="submit">Выбрать</button>
+</form>
+{% if products %}
+<div class="table-wrap"><table class="catalog-table">
+  <thead><tr><th>Товар</th><th class="numeric">Цена</th><th class="numeric">Доступно</th><th>Оформление</th></tr></thead>
+  <tbody>{% for product in products %}<tr>
+    <td><strong>{{ product.name }}</strong><br><small class="muted">{{ product.sku }}</small></td>
+    <td class="numeric" data-label="Цена">{{ product.price_minor|money }}</td><td class="numeric" data-label="Доступно">{{ product.available }} шт.</td>
+    <td><form method="post" action="/reserve" class="inline-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="store_id" value="{{ selected }}">
+      <input type="hidden" name="product_id" value="{{ product.id }}">
+      <input type="hidden" name="idempotency_key" value="{{ form.idempotency_key if form.product_id == product.id|string and form.idempotency_key else keys[product.id] }}">
+      <input class="quantity" type="number" name="quantity" min="1" max="1000" value="{{ form.quantity if form.product_id == product.id|string else '1' }}" aria-label="Количество {{ product.name }}" {% if error and form.product_id == product.id|string %}aria-invalid="true"{% endif %} required {% if product.available == 0 %}disabled{% endif %}>
+      <button type="submit" {% if product.available == 0 %}disabled{% endif %}>В резерв</button>
+    </form></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="notice">В этом магазине пока нет товаров.</p>{% endif %}
+{% endblock %}
+

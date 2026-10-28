@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Заказы · Stockroom{% endblock %}
+{% block content %}
+<p class="eyebrow">{{ 'Сотрудник магазина' if user.role == 'staff' else 'Покупатель' }}</p>
+<h1>{{ 'Очередь на выдачу' if staff_queue else 'Заказы магазина' if user.role == 'staff' else 'Мои заказы' }}</h1>
+{% if user.role == 'staff' %}<p class="muted">Магазин {{ store_name }} · {{ 'Только активные резервы. Проверяйте срок перед выдачей.' if staff_queue else 'История заказов вашего магазина.' }}</p>{% endif %}
+{% if not staff_queue %}
+<form method="get" action="/orders" class="toolbar">
+  <label>Статус<select name="status">
+    <option value="" {% if not selected_status %}selected{% endif %}>Все статусы</option>
+    {% for value, label in statuses.items() %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <button class="secondary" type="submit">Показать</button>
+</form>
+{% endif %}
+{% if orders %}
+<p class="table-hint muted">Таблицу можно прокрутить в сторону, чтобы увидеть все поля.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Заказ</th><th>Магазин</th><th>Статус</th><th class="numeric">Сумма</th><th>{{ 'Срок резерва' if staff_queue else 'Создан' }}</th></tr></thead>
+  <tbody>{% for order in orders %}<tr>
+    <td><a href="/orders/{{ order.id }}">{{ order.id|string|truncate(8, true, '') }}</a></td>
+    <td>{{ stores[order.store_id] }}</td>
+    <td>{% if order.status == 'reserved' and now >= order.expires_at %}<span class="status status-expired">Срок истёк</span><small class="muted cell-note">Ожидается освобождение</small>{% else %}<span class="status status-{{ order.status }}">{{ statuses[order.status] }}</span>{% endif %}</td>
+    <td class="numeric">{{ order.total_minor|money }}</td><td><time datetime="{{ (order.expires_at if staff_queue else order.created_at).isoformat() }}">{{ (order.expires_at if staff_queue else order.created_at)|timestamp }}</time></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="notice">{{ 'Заказов на выдачу пока нет.' if staff_queue else 'Заказов с такими условиями пока нет.' }}</p>{% endif %}
+{% if next_url %}<a class="next-page" href="{{ next_url }}">Следующая страница</a>{% endif %}
+{% endblock %}
+

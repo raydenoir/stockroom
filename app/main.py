@@ -3,6 +3,8 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -58,6 +60,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         StaticFiles(directory=Path(__file__).parent / "static"),
         name="static",
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, error):
+        if request.url.path.startswith("/api/"):
+            return await request_validation_exception_handler(request, error)
+        return page(
+            request, "error.html", {"message": "Проверьте заполнение полей формы"}, 422
+        )
 
     @app.exception_handler(ServiceError)
     async def service_error(request, error: ServiceError):

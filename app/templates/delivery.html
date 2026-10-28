@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Доставка · Stockroom{% endblock %}
+{% block content %}
+<p class="eyebrow">Предварительный расчёт</p>
+<h1>Варианты доставки</h1>
+<p class="muted">Укажите почтовый индекс. Если одна служба недоступна, предложения остальных останутся видны.</p>
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<form method="get" action="/delivery" class="toolbar">
+  <label>Почтовый индекс<input name="postcode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="{{ postcode }}" required></label>
+  <button type="submit">Рассчитать</button>
+</form>
+{% if quotes is not none %}<div class="table-wrap"><table>
+  <thead><tr><th>Служба</th><th class="numeric">Предложение</th><th class="numeric">Срок</th></tr></thead>
+  <tbody>{% for quote in quotes %}<tr><td>{{ quote.provider }}</td>
+    {% if quote.status == 'ok' %}<td class="numeric">{{ quote.price_minor|money }}</td><td class="numeric">{{ quote.eta_days }} дн.</td>
+    {% else %}<td class="muted">{{ 'Ответ не получен вовремя' if quote.status == 'timeout' else 'Предложение временно недоступно' }}</td><td>—</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table></div>{% endif %}
+{% endblock %}
+
