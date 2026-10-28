@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.errors import ServiceError
-from app.models import Order, OrderItem, Product, Stock, Store, User
+from app.models import Order, OrderEvent, OrderItem, Product, Stock, Store, User
 from app.schemas import OrderCreate, OrderRead
 
 
@@ -24,7 +24,8 @@ async def read_order(db: AsyncSession, order_id: UUID, user: User) -> OrderRead:
     order = await db.scalar(
         visible_orders(user)
         .where(Order.id == order_id)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.history))
+        .execution_options(populate_existing=True)
     )
     if order is None:
         raise ServiceError(404, "order_not_found", "Заказ не найден")
@@ -113,6 +114,77 @@ async def reserve(
                     price_minor=product.price_minor,
                 )
             )
+        db.add(
+            OrderEvent(
+                order_id=order.id, status="reserved", occurred_at=now, actor_id=user.id
+            )
+        )
         await db.flush()
         result = await read_order(db, order.id, user)
     return result, True
+
+
+async def finish_order(
+    db: AsyncSession, order: Order, status: str, now, actor_id: UUID | None
+):
+    """меняем остатки и журнал вместе, заказ к этому моменту уже заблокирован"""
+    quantities = {item.product_id: item.quantity for item in order.items}
+    stocks = (
+        await db.scalars(
+            select(Stock)
+            .where(Stock.store_id == order.store_id, Stock.product_id.in_(quantities))
+            .order_by(Stock.product_id)
+            .with_for_update()
+        )
+    ).all()
+    if len(stocks) != len(quantities):
+        raise RuntimeError("order stock rows are missing")
+    for stock in stocks:
+        quantity = quantities[stock.product_id]
+        stock.reserved -= quantity
+        if status == "confirmed":
+            stock.on_hand -= quantity
+    order.status = status
+    db.add(
+        OrderEvent(order_id=order.id, status=status, occurred_at=now, actor_id=actor_id)
+    )
+
+
+async def transition(
+    db: AsyncSession, user: User, order_id: UUID, target: str
+) -> OrderRead:
+    required_role = "staff" if target == "confirmed" else "customer"
+    if user.role != required_role:
+        raise ServiceError(403, "role_required", "Действие недоступно этой роли")
+    expired_conflict = False
+    async with db.begin():
+        order = await db.scalar(
+            visible_orders(user)
+            .where(Order.id == order_id)
+            .options(selectinload(Order.items))
+            .with_for_update(of=Order)
+        )
+        if order is None:
+            raise ServiceError(404, "order_not_found", "Заказ не найден")
+        # смотрим текущее время после ожидания блокировки, а не начало транзакции
+        now = await db.scalar(select(func.clock_timestamp()))
+        if order.status == "reserved":
+            if now >= order.expires_at:
+                await finish_order(db, order, "expired", now, None)
+                expired_conflict = target == "confirmed"
+            else:
+                await finish_order(db, order, target, now, user.id)
+        elif order.status == "expired" and target == "cancelled":
+            pass
+        elif order.status != target:
+            code = (
+                "reservation_expired"
+                if order.status == "expired"
+                else "order_not_reserved"
+            )
+            raise ServiceError(409, code, "Заказ уже завершён")
+        await db.flush()
+        result = await read_order(db, order.id, user)
+    if expired_conflict:
+        raise ServiceError(409, "reservation_expired", "Срок резерва истёк")
+    return result

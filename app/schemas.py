@@ -70,6 +70,15 @@ class OrderItemRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class OrderEventRead(BaseModel):
+    id: UUID
+    status: str
+    occurred_at: datetime
+    actor_id: UUID | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class OrderRead(BaseModel):
     id: UUID
     user_id: UUID
@@ -79,5 +88,6 @@ class OrderRead(BaseModel):
     expires_at: datetime
     total_minor: int
     items: list[OrderItemRead]
+    history: list[OrderEventRead]
 
     model_config = ConfigDict(from_attributes=True)

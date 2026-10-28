@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.database import get_db
 from app.models import User
-from app.order_service import read_order, reserve
+from app.order_service import read_order, reserve, transition
 from app.schemas import OrderCreate, OrderRead
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -43,3 +43,25 @@ async def get_order(
     db: AsyncSession = Depends(get_db),
 ):
     return await read_order(db, order_id, user)
+
+
+@router.post(
+    "/{order_id}/cancel", response_model=OrderRead, summary="Отменить свой заказ"
+)
+async def cancel_order(
+    order_id: UUID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await transition(db, user, order_id, "cancelled")
+
+
+@router.post(
+    "/{order_id}/confirm", response_model=OrderRead, summary="Подтвердить выдачу"
+)
+async def confirm_order(
+    order_id: UUID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await transition(db, user, order_id, "confirmed")

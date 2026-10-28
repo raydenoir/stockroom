@@ -90,6 +90,11 @@ class Order(Base):
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", lazy="raise", order_by="OrderItem.product_id"
     )
+    history: Mapped[list["OrderEvent"]] = relationship(
+        back_populates="order",
+        lazy="raise",
+        order_by="OrderEvent.occurred_at, OrderEvent.id",
+    )
 
 
 class OrderItem(Base):
@@ -107,3 +112,21 @@ class OrderItem(Base):
     quantity: Mapped[int]
     price_minor: Mapped[int] = mapped_column(BigInteger)
     order: Mapped[Order] = relationship(back_populates="items", lazy="raise")
+
+
+class OrderEvent(Base):
+    __tablename__ = "order_events"
+    __table_args__ = (
+        UniqueConstraint("order_id", "status", name="uq_order_event_status"),
+        CheckConstraint(
+            "status IN ('reserved', 'confirmed', 'cancelled', 'expired')",
+            name="ck_order_event_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(16))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    order: Mapped[Order] = relationship(back_populates="history", lazy="raise")
