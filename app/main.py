@@ -6,8 +6,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog import router as catalog_router
 from app.config import Settings
 from app.database import Database, get_db
+from app.errors import ServiceError
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -24,6 +26,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await database.engine.dispose()
 
     app = FastAPI(title="Stockroom", lifespan=lifespan)
+    app.include_router(catalog_router)
+
+    @app.exception_handler(ServiceError)
+    async def service_error(request, error: ServiceError):
+        return JSONResponse(
+            {"detail": {"code": error.code, "message": error.message}},
+            error.status_code,
+        )
 
     @app.get("/health", summary="Проверка API")
     async def health() -> dict[str, str]:

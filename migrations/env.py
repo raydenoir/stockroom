@@ -5,6 +5,7 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app import models  # noqa: F401
 from app.config import Settings
 from app.database import Base
 
