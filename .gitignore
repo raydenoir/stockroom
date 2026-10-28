@@ -1,0 +1,35 @@
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.log
+.artifacts/
+build/
+dist/
+
+# локальная конфигурация и ключи
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.bundle
+
+# локальные инструменты разработки
+.agents/
+.codex/
+.claude/
+.cursor/
+.vscode/
+AGENTS.md
+CLAUDE.md
+.DS_Store
+Thumbs.db
+Desktop.ini

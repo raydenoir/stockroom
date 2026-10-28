@@ -1,0 +1,28 @@
+[project]
+name = "stockroom"
+version = "0.1.0"
+description = "Orders and stock reservations for a small shop"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.116.1,<1.0",
+    "uvicorn>=0.35,<1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<10",
+    "ruff>=0.12.9,<1.0",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
