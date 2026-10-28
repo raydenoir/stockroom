@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +17,8 @@ from app.errors import ServiceError
 from app.orders import router as orders_router
 from app.quotes import QuoteService
 from app.quotes import router as quotes_router
+from app.web import page
+from app.web import router as web_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -48,9 +52,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(orders_router)
     app.include_router(quotes_router)
+    app.include_router(web_router)
+    app.mount(
+        "/static",
+        StaticFiles(directory=Path(__file__).parent / "static"),
+        name="static",
+    )
 
     @app.exception_handler(ServiceError)
     async def service_error(request, error: ServiceError):
+        if not request.url.path.startswith("/api/"):
+            return page(
+                request, "error.html", {"message": error.message}, error.status_code
+            )
         return JSONResponse(
             {"detail": {"code": error.code, "message": error.message}},
             error.status_code,

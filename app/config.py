@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     )
     jwt_secret: SecretStr = Field(min_length=32)
     token_hours: int = Field(default=8, ge=1, le=24)
+    cookie_secure: bool = False
     reservation_seconds: int = Field(default=900, ge=1, le=86400)
     expiry_interval_seconds: float = Field(default=2, gt=0, le=60)
     quote_timeout_seconds: float = Field(default=0.5, ge=0.05, le=10)

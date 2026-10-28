@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Stockroom{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Stockroom</a>
+    {% if user %}
+    <nav aria-label="Основная навигация">
+      {% if user.role == 'customer' %}<a href="/" {% if request.url.path in ['/', '/reserve'] %}aria-current="page"{% endif %}>Каталог</a>{% else %}<a href="/staff" {% if request.url.path == '/staff' %}aria-current="page"{% endif %}>Очередь магазина</a>{% endif %}
+      <a href="/orders" {% if request.url.path.startswith('/orders') %}aria-current="page"{% endif %}>Заказы</a>
+      <a href="/delivery" {% if request.url.path == '/delivery' %}aria-current="page"{% endif %}>Доставка</a>
+    </nav>
+    <div class="account">
+      <span class="account-context">{{ 'Сотрудник · ' ~ store_name if user.role == 'staff' and store_name else 'Покупатель' }}<small>{{ user.username }}</small></span>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="text-button" type="submit">Выйти</button>
+      </form>
+    </div>
+    {% endif %}
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>
+
