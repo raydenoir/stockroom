@@ -2,7 +2,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 os.environ.setdefault("JWT_SECRET", "stockroom-test-signing-key-with-enough-length")
 
@@ -161,6 +161,9 @@ async def client(application):
 @pytest.fixture
 def headers(settings):
     def for_user(user):
-        return {"Authorization": "Bearer " + create_token(user.id, settings)}
+        return {
+            "Authorization": "Bearer " + create_token(user.id, settings),
+            "Idempotency-Key": str(uuid4()),
+        }
 
     return for_user

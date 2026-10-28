@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
@@ -19,12 +19,19 @@ async def create_order(
     data: OrderCreate,
     request: Request,
     response: Response,
+    idempotency_key: str = Header(
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    ),
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    order = await reserve(
-        db, user, data, request.app.state.settings.reservation_seconds
+    order, created = await reserve(
+        db, user, data, request.app.state.settings.reservation_seconds, idempotency_key
     )
+    response.status_code = 201 if created else 200
     response.headers["Location"] = f"/api/orders/{order.id}"
     return order
 

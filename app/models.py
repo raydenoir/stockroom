@@ -75,6 +75,7 @@ class Order(Base):
             name="ck_order_status",
         ),
         CheckConstraint("total_minor >= 0", name="ck_order_total"),
+        UniqueConstraint("user_id", "idempotency_key", name="uq_order_user_key"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -84,6 +85,8 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     total_minor: Mapped[int] = mapped_column(BigInteger)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", lazy="raise", order_by="OrderItem.product_id"
     )
