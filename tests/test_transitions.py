@@ -6,15 +6,7 @@ from sqlalchemy import func, select
 
 from app.demo_data import PRODUCT_ID, STORE_ID
 from app.models import Order, OrderEvent, Stock
-from tests.test_orders import order_body
-
-
-async def create(client, actors, headers, quantity=1):
-    response = await client.post(
-        "/api/orders", json=order_body(quantity), headers=headers(actors["buyer"])
-    )
-    assert response.status_code == 201
-    return response.json()["id"]
+from tests.helpers.orders import create
 
 
 async def test_cancel_is_repeatable_and_releases_the_reserve(

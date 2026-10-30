@@ -4,6 +4,28 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+OrderStatus = Literal["reserved", "confirmed", "cancelled", "expired"]
+OrderTarget = Literal["confirmed", "cancelled"]
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    detail: ErrorDetail
+
+
+class ValidationIssue(BaseModel):
+    loc: list[str | int]
+    type: str
+    msg: str
+
+
+class ValidationResponse(BaseModel):
+    detail: list[ValidationIssue]
+
 
 class StoreRead(BaseModel):
     id: UUID
@@ -83,7 +105,7 @@ class OrderSummary(BaseModel):
     id: UUID
     user_id: UUID
     store_id: UUID
-    status: Literal["reserved", "confirmed", "cancelled", "expired"]
+    status: OrderStatus
     created_at: datetime
     expires_at: datetime
     total_minor: int

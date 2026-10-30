@@ -8,9 +8,40 @@ from app.auth import current_user
 from app.database import get_db
 from app.models import User
 from app.order_service import list_orders, read_order, reserve, transition
-from app.schemas import OrderCreate, OrderPage, OrderRead
+from app.schemas import (
+    ErrorResponse,
+    OrderCreate,
+    OrderPage,
+    OrderRead,
+    ValidationResponse,
+)
 
-router = APIRouter(prefix="/api/orders", tags=["orders"])
+router = APIRouter(
+    prefix="/api/orders",
+    tags=["orders"],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Требуется действующий Bearer JWT",
+        },
+        403: {"model": ErrorResponse, "description": "Действие недоступно роли"},
+        404: {"model": ErrorResponse, "description": "Объект не найден или недоступен"},
+        409: {
+            "model": ErrorResponse,
+            "description": "Конфликт ключа, наличия или состояния заказа",
+        },
+        422: {
+            "model": ErrorResponse | ValidationResponse,
+            "description": "Некорректные данные",
+        },
+        503: {
+            "model": ErrorResponse,
+            "description": (
+                "База недоступна или исчерпан бюджет ожидания, повторите прежний ключ"
+            ),
+        },
+    },
+)
 
 
 @router.get("", response_model=OrderPage, summary="Свои заказы или очередь магазина")
@@ -25,7 +56,37 @@ async def get_orders(
 
 
 @router.post(
-    "", response_model=OrderRead, status_code=201, summary="Зарезервировать товары"
+    "",
+    response_model=OrderRead,
+    status_code=201,
+    summary="Зарезервировать товары",
+    description=(
+        "Ключ ограничен покупателем. Порядок позиций не важен. "
+        "Повтор возвращает существующий заказ в текущем состоянии, включая конечное. "
+        "Неуспешная транзакция ключ не занимает."
+    ),
+    responses={
+        200: {
+            "model": OrderRead,
+            "description": "Повтор с эквивалентным телом, тот же ID",
+            "headers": {
+                "Location": {
+                    "schema": {"type": "string"},
+                    "description": "Адрес существующего заказа",
+                }
+            },
+        },
+        201: {
+            "model": OrderRead,
+            "description": "Заказ и резерв созданы",
+            "headers": {
+                "Location": {
+                    "schema": {"type": "string"},
+                    "description": "Адрес созданного заказа",
+                }
+            },
+        },
+    },
 )
 async def create_order(
     data: OrderCreate,
@@ -36,6 +97,10 @@ async def create_order(
         min_length=1,
         max_length=128,
         pattern=r"^[A-Za-z0-9._:-]+$",
+        description=(
+            "Уникальный ключ попытки покупателя. "
+            "Для безопасного повтора сохраните ключ и тело запроса."
+        ),
     ),
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),

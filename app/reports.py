@@ -8,9 +8,21 @@ from app.auth import current_user
 from app.database import get_db
 from app.errors import ServiceError
 from app.models import Order, OrderEvent, OrderItem, User
-from app.schemas import SalesItem, SalesReport
+from app.schemas import ErrorResponse, SalesItem, SalesReport, ValidationResponse
 
-router = APIRouter(prefix="/api/reports", tags=["reports"])
+router = APIRouter(
+    prefix="/api/reports",
+    tags=["reports"],
+    responses={
+        401: {"model": ErrorResponse, "description": "Требуется Bearer JWT"},
+        403: {"model": ErrorResponse, "description": "Требуется сотрудник магазина"},
+        422: {
+            "model": ErrorResponse | ValidationResponse,
+            "description": "Некорректные данные или период",
+        },
+        503: {"model": ErrorResponse, "description": "База временно недоступна"},
+    },
+)
 
 
 @router.get("/operations", summary="Состояние резервов своего магазина")
@@ -75,29 +87,23 @@ async def sales(
         .where(*conditions)
         .cte("issued")
     )
-    rows = (
-        (
-            await db.execute(
-                select(
-                    OrderItem.product_id,
-                    OrderItem.product_name,
-                    func.sum(OrderItem.quantity).label("quantity"),
-                    func.sum(OrderItem.price_minor * OrderItem.quantity).label(
-                        "revenue_minor"
-                    ),
-                    select(func.count())
-                    .select_from(issued)
-                    .scalar_subquery()
-                    .label("orders_count"),
-                )
-                .join(issued, issued.c.id == OrderItem.order_id)
-                .group_by(OrderItem.product_id, OrderItem.product_name)
-                .order_by(OrderItem.product_name, OrderItem.product_id)
-            )
+    # считаем заказы до соединения с позициями, чтобы не умножить count
+    statement = (
+        select(
+            OrderItem.product_id,
+            OrderItem.product_name,
+            func.sum(OrderItem.quantity).label("quantity"),
+            func.sum(OrderItem.price_minor * OrderItem.quantity).label("revenue_minor"),
+            select(func.count())
+            .select_from(issued)
+            .scalar_subquery()
+            .label("orders_count"),
         )
-        .mappings()
-        .all()
+        .join(issued, issued.c.id == OrderItem.order_id)
+        .group_by(OrderItem.product_id, OrderItem.product_name)
+        .order_by(OrderItem.product_name, OrderItem.product_id)
     )
+    rows = (await db.execute(statement)).mappings().all()
     items = [SalesItem.model_validate(row) for row in rows]
     return SalesReport(
         orders_count=rows[0]["orders_count"] if rows else 0,

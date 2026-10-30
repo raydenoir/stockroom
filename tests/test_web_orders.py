@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 from app.demo_data import PRODUCT_ID, STORE_ID
 from app.models import Order, Stock
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 from tests.web_helpers import form_fields, login
 
 

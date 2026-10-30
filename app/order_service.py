@@ -5,7 +5,7 @@ from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,12 +14,19 @@ from app.errors import ServiceError
 from app.models import Order, OrderEvent, OrderItem, Product, Stock, Store, User
 from app.observability import request_id
 from app.pagination import decode_cursor, encode_cursor
-from app.schemas import OrderCreate, OrderPage, OrderRead, OrderSummary
+from app.schemas import (
+    OrderCreate,
+    OrderPage,
+    OrderRead,
+    OrderStatus,
+    OrderSummary,
+    OrderTarget,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def visible_orders(user: User):
+def visible_orders(user: User) -> Select[tuple[Order]]:
     statement = select(Order)
     if user.role == "customer":
         return statement.where(Order.user_id == user.id)
@@ -36,6 +43,16 @@ async def read_order(db: AsyncSession, order_id: UUID, user: User) -> OrderRead:
     if order is None:
         raise ServiceError(404, "order_not_found", "Заказ не найден")
     return OrderRead.model_validate(order)
+
+
+async def replay_order(
+    db: AsyncSession, order: Order, user: User, expected_hash: str
+) -> OrderRead:
+    if order.request_hash != expected_hash:
+        raise ServiceError(
+            409, "idempotency_conflict", "Ключ уже использован для другого заказа"
+        )
+    return await read_order(db, order.id, user)
 
 
 async def list_orders(
@@ -70,6 +87,14 @@ async def list_orders(
     )
 
 
+def request_hash(data: OrderCreate) -> str:
+    body = data.model_dump(mode="json")
+    body["items"] = sorted(body["items"], key=lambda item: item["product_id"])
+    return sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
 async def reserve(
     db: AsyncSession,
     user: User,
@@ -79,14 +104,17 @@ async def reserve(
 ) -> tuple[OrderRead, bool]:
     if user.role != "customer":
         raise ServiceError(403, "customer_required", "Заказы оформляет покупатель")
+    expected_hash = request_hash(data)
     async with db.begin():
+        existing = await db.scalar(
+            select(Order).where(
+                Order.user_id == user.id, Order.idempotency_key == idempotency_key
+            )
+        )
+        if existing is not None:
+            return await replay_order(db, existing, user, expected_hash), False
         if await db.get(Store, data.store_id) is None:
             raise ServiceError(404, "store_not_found", "Магазин не найден")
-        body = data.model_dump(mode="json")
-        body["items"] = sorted(body["items"], key=lambda item: item["product_id"])
-        request_hash = sha256(
-            json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
         now = await db.scalar(select(func.clock_timestamp()))
         # оставляем выбор победителя уникальному ограничению в базе
         order = await db.scalar(
@@ -99,24 +127,19 @@ async def reserve(
                 expires_at=now + timedelta(seconds=reservation_seconds),
                 total_minor=0,
                 idempotency_key=idempotency_key,
-                request_hash=request_hash,
+                request_hash=expected_hash,
             )
             .on_conflict_do_nothing(index_elements=["user_id", "idempotency_key"])
             .returning(Order)
         )
         if order is None:
+            # после ожидания ON CONFLICT новый SELECT видит commit победителя
             existing = await db.scalar(
                 select(Order).where(
                     Order.user_id == user.id, Order.idempotency_key == idempotency_key
                 )
             )
-            if existing.request_hash != request_hash:
-                raise ServiceError(
-                    409,
-                    "idempotency_conflict",
-                    "Ключ уже использован для другого заказа",
-                )
-            return await read_order(db, existing.id, user), False
+            return await replay_order(db, existing, user, expected_hash), False
         quantities = {item.product_id: item.quantity for item in data.items}
         # блокируем остатки в одном порядке, чтобы не замкнуть ожидание двух заказов
         lock_started = time.perf_counter()
@@ -169,9 +192,12 @@ async def reserve(
     return result, True
 
 
-async def finish_order(
-    db: AsyncSession, order: Order, status: str, now, actor_id: UUID | None
-):
+async def _finish_order(
+    db: AsyncSession,
+    order: Order,
+    status: OrderStatus,
+    actor_id: UUID | None,
+) -> OrderStatus:
     """меняем остатки и журнал вместе, заказ к этому моменту уже заблокирован"""
     quantities = {item.product_id: item.quantity for item in order.items}
     stocks = (
@@ -184,6 +210,10 @@ async def finish_order(
     ).all()
     if len(stocks) != len(quantities):
         raise RuntimeError("order stock rows are missing")
+    # проверяем срок после ожидания и заказа, и всех нужных остатков
+    now = await db.scalar(select(func.clock_timestamp()))
+    if status in {"confirmed", "cancelled"} and now >= order.expires_at:
+        status, actor_id = "expired", None
     for stock in stocks:
         quantity = quantities[stock.product_id]
         stock.reserved -= quantity
@@ -193,10 +223,11 @@ async def finish_order(
     db.add(
         OrderEvent(order_id=order.id, status=status, occurred_at=now, actor_id=actor_id)
     )
+    return status
 
 
 async def transition(
-    db: AsyncSession, user: User, order_id: UUID, target: str
+    db: AsyncSession, user: User, order_id: UUID, target: OrderTarget
 ) -> OrderRead:
     required_role = "staff" if target == "confirmed" else "customer"
     if user.role != required_role:
@@ -211,14 +242,9 @@ async def transition(
         )
         if order is None:
             raise ServiceError(404, "order_not_found", "Заказ не найден")
-        # смотрим текущее время после ожидания блокировки, а не начало транзакции
-        now = await db.scalar(select(func.clock_timestamp()))
         if order.status == "reserved":
-            if now >= order.expires_at:
-                await finish_order(db, order, "expired", now, None)
-                expired_conflict = target == "confirmed"
-            else:
-                await finish_order(db, order, target, now, user.id)
+            actual = await _finish_order(db, order, target, user.id)
+            expired_conflict = target == "confirmed" and actual == "expired"
         elif order.status == "expired" and target == "cancelled":
             pass
         elif order.status != target:
@@ -231,5 +257,6 @@ async def transition(
         await db.flush()
         result = await read_order(db, order.id, user)
     if expired_conflict:
+        # возвращаем конфликт после commit, чтобы не откатить освобождение резерва
         raise ServiceError(409, "reservation_expired", "Срок резерва истёк")
     return result

@@ -8,9 +8,21 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.auth import current_user
 from app.errors import ServiceError
 from app.observability import request_id
-from app.schemas import DeliveryQuote, QuoteResult
+from app.schemas import DeliveryQuote, ErrorResponse, QuoteResult, ValidationResponse
 
-router = APIRouter(prefix="/api/delivery", tags=["delivery"])
+router = APIRouter(
+    prefix="/api/delivery",
+    tags=["delivery"],
+    responses={
+        401: {"model": ErrorResponse, "description": "Требуется Bearer JWT"},
+        422: {
+            "model": ValidationResponse,
+            "description": "Некорректный почтовый индекс",
+        },
+        499: {"model": ErrorResponse, "description": "Клиент отключился до ответа"},
+        503: {"model": ErrorResponse, "description": "База временно недоступна"},
+    },
+)
 logger = logging.getLogger(__name__)
 
 

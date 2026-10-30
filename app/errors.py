@@ -4,3 +4,10 @@ class ServiceError(Exception):
         self.code = code
         self.message = message
         super().__init__(message)
+
+
+class DatabaseUnavailable(ServiceError):
+    def __init__(self):
+        super().__init__(
+            503, "database_unavailable", "База временно недоступна, повторите запрос"
+        )

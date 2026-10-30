@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.demo_data import PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
 from app.models import Order, OrderItem, Stock
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 
 
 async def test_twenty_buyers_reserve_exactly_five_items(

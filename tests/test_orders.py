@@ -3,14 +3,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 
 from app.demo_data import PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
-from app.models import Order, Product, Stock
-
-
-def order_body(quantity=1, product_id=PRODUCT_ID):
-    return {
-        "store_id": str(STORE_ID),
-        "items": [{"product_id": str(product_id), "quantity": quantity}],
-    }
+from app.models import Order, OrderEvent, OrderItem, Product, Stock
+from tests.helpers.orders import order_body
 
 
 async def test_reserve_stock_and_snapshot_price(client, database, actors, headers):
@@ -46,6 +40,8 @@ async def test_insufficient_second_item_rolls_back_the_whole_order(
     assert response.status_code == 409
     async with database.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Order)) == 0
+        assert await db.scalar(select(func.count()).select_from(OrderItem)) == 0
+        assert await db.scalar(select(func.count()).select_from(OrderEvent)) == 0
         stock = await db.get(Stock, (STORE_ID, PRODUCT_ID))
         assert stock.reserved == 0
 

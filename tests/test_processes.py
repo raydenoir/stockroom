@@ -5,12 +5,10 @@ import sys
 from sqlalchemy import func, select
 
 from app.demo_data import PRODUCT_ID, STORE_ID
-from app.models import OrderEvent, Stock
+from app.models import Order, OrderEvent, Stock
 from tests.conftest import ROOT, TEST_URL
+from tests.helpers.orders import create, make_due, order_body
 from tests.process_helpers import serve, stop_process
-from tests.test_expiry import make_due
-from tests.test_orders import order_body
-from tests.test_transitions import create
 
 
 async def test_killed_transaction_rolls_back(client, database, actors, headers):
@@ -23,19 +21,29 @@ async def test_killed_transaction_rolls_back(client, database, actors, headers):
         env=environment,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.PIPE,
     )
     try:
         line = await asyncio.wait_for(process.stdout.readline(), timeout=10)
         assert line.strip() == b"locked"
+        assert process.returncode is None
         process.kill()
         await asyncio.wait_for(process.communicate(), timeout=5)
         async with database.sessions() as db:
             stock = await db.get(Stock, (STORE_ID, PRODUCT_ID))
             assert stock.reserved == 0
+            assert await db.scalar(select(func.count()).select_from(Order)) == 0
+        retry_headers = headers(actors["buyer"])
+        retry_headers["Idempotency-Key"] = "interrupted-reservation"
         response = await client.post(
-            "/api/orders", json=order_body(5), headers=headers(actors["buyer"])
+            "/api/orders", json=order_body(), headers=retry_headers
         )
         assert response.status_code == 201
+        replay = await client.post(
+            "/api/orders", json=order_body(), headers=retry_headers
+        )
+        assert replay.status_code == 200
+        assert replay.json()["id"] == response.json()["id"]
     finally:
         await stop_process(process)
 

@@ -8,6 +8,7 @@ os.environ.setdefault("JWT_SECRET", "stockroom-test-signing-key-with-enough-leng
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
+from pydantic_settings import BaseSettings, SettingsConfigDict  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
@@ -24,10 +25,16 @@ from app.main import create_app  # noqa: E402
 from app.models import Product, Stock, Store, User  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://stockroom:stockroom@127.0.0.1:25433/stockroom_test",
-)
+
+
+class DatabaseTestConfig(BaseSettings):
+    test_database_url: str = (
+        "postgresql+asyncpg://stockroom:stockroom@127.0.0.1:25433/stockroom_test"
+    )
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+TEST_URL = DatabaseTestConfig().test_database_url
 if make_url(TEST_URL).database != "stockroom_test":
     raise pytest.UsageError("TEST_DATABASE_URL must use the stockroom_test database")
 

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from app.demo_data import OTHER_STORE_ID, SECOND_PRODUCT_ID
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 
 
 async def test_sales_only_include_issued_orders_of_own_store(client, actors, headers):

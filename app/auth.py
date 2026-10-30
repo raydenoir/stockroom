@@ -12,12 +12,20 @@ from app.config import Settings
 from app.database import Database
 from app.errors import ServiceError
 from app.models import User
-from app.schemas import Login, TokenRead, UserRead
+from app.schemas import ErrorResponse, Login, TokenRead, UserRead, ValidationResponse
 
 password_hash = PasswordHash.recommended()
 dummy_hash = password_hash.hash("not-a-stockroom-account")
 bearer = HTTPBearer(auto_error=False)
-router = APIRouter(prefix="/api/auth", tags=["auth"])
+router = APIRouter(
+    prefix="/api/auth",
+    tags=["auth"],
+    responses={
+        401: {"model": ErrorResponse, "description": "Неверные данные входа или JWT"},
+        422: {"model": ValidationResponse, "description": "Некорректные данные"},
+        503: {"model": ErrorResponse, "description": "База временно недоступна"},
+    },
+)
 
 
 def create_token(user_id: UUID, settings: Settings) -> str:

@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 from app.demo_data import PRODUCT_ID, SECOND_PRODUCT_ID, STORE_ID
 from app.models import Order, Stock
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 
 
 async def test_replay_returns_the_same_order_and_changed_body_conflicts(

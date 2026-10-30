@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.demo_data import SECOND_PRODUCT_ID
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 
 
 async def test_sales_share_one_snapshot_during_a_concurrent_issue(

@@ -1,5 +1,4 @@
 import asyncio
-from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -7,14 +6,7 @@ from sqlalchemy import func, select
 from app.demo_data import PRODUCT_ID, STORE_ID
 from app.models import Order, OrderEvent, Stock
 from app.worker import expire_reservations
-from tests.test_transitions import create
-
-
-async def make_due(database, order_id):
-    async with database.sessions() as db, db.begin():
-        order = await db.get(Order, UUID(order_id))
-        now = await db.scalar(select(func.clock_timestamp()))
-        order.expires_at = now - timedelta(seconds=1)
+from tests.helpers.orders import create, make_due
 
 
 async def test_only_due_orders_are_released(client, database, actors, headers):

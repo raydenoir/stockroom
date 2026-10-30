@@ -1,6 +1,5 @@
 from app.demo_data import OTHER_STORE_ID
-from tests.test_expiry import make_due
-from tests.test_orders import order_body
+from tests.helpers.orders import make_due, order_body
 
 
 async def test_operations_only_count_the_staff_store(client, database, actors, headers):

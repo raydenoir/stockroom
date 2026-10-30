@@ -1,10 +1,13 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from asyncpg import PostgresError
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import DatabaseSettings
+from app.errors import DatabaseUnavailable
 
 
 class Base(DeclarativeBase):
@@ -28,7 +31,16 @@ class Database:
                 },
             },
         )
-        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        self._session_factory = async_sessionmaker(self.engine, expire_on_commit=False)
+
+    @asynccontextmanager
+    async def sessions(self) -> AsyncIterator[AsyncSession]:
+        try:
+            async with self._session_factory() as session:
+                yield session
+        except (OSError, PostgresError) as error:
+            # приводим и прямые ошибки подключения asyncpg к общему ответу API
+            raise DatabaseUnavailable() from error
 
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:

@@ -2,7 +2,7 @@ from sqlalchemy import event, func, select, update
 
 from app.demo_data import STORE_ID
 from app.models import Order, Stock
-from tests.test_orders import order_body
+from tests.helpers.orders import order_body
 
 
 async def test_equal_timestamps_have_stable_pages_and_no_foreign_orders(

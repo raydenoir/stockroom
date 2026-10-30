@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+from asyncpg import PostgresError
 from fastapi import Depends, FastAPI
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,7 +17,7 @@ from app.catalog import router as catalog_router
 from app.config import Settings
 from app.database import Database, get_db
 from app.errors import ServiceError
-from app.observability import RequestLogMiddleware
+from app.observability import RequestLogMiddleware, request_id
 from app.orders import router as orders_router
 from app.quotes import QuoteService
 from app.quotes import router as quotes_router
@@ -31,7 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        database = Database(settings.database_url)
+        database = Database(settings.database_url, options=settings)
         app.state.database = database
         app.state.settings = settings
         client = httpx.AsyncClient(
@@ -70,7 +70,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
         if request.url.path.startswith("/api/"):
-            return await request_validation_exception_handler(request, error)
+            return JSONResponse(
+                {
+                    "detail": [
+                        {key: item[key] for key in ("loc", "type", "msg")}
+                        for item in error.errors()
+                    ]
+                },
+                422,
+            )
+        if request.url.path == "/login":
+            form = await request.form()
+            return page(
+                request,
+                "login.html",
+                {
+                    "error": "Проверьте логин и длину пароля",
+                    "username": str(form.get("username", ""))[:60],
+                },
+                422,
+            )
+        if request.url.path == "/delivery":
+            return page(
+                request,
+                "delivery.html",
+                {
+                    "error": "Введите индекс из шести цифр",
+                    "postcode": request.query_params.get("postcode", "")[:6],
+                    "quotes": None,
+                },
+                422,
+            )
         return page(
             request, "error.html", {"message": "Проверьте заполнение полей формы"}, 422
         )
@@ -79,11 +109,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def service_error(request, error: ServiceError):
         if not request.url.path.startswith("/api/"):
             return page(
-                request, "error.html", {"message": error.message}, error.status_code
+                request,
+                "error.html",
+                {"message": error.message, "incident_id": request_id.get()},
+                error.status_code,
             )
         return JSONResponse(
             {"detail": {"code": error.code, "message": error.message}},
             error.status_code,
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request, error):
+        # не пишем SQL-параметры и строки подключения в ответ или журнал
+        logging.getLogger(__name__).warning(
+            "request_id=%s database_unavailable", request_id.get()
+        )
+        if request.url.path.startswith("/api/"):
+            return JSONResponse(
+                {
+                    "detail": {
+                        "code": "database_unavailable",
+                        "message": (
+                            "База временно недоступна, "
+                            "повторите запрос с прежним ключом"
+                        ),
+                    }
+                },
+                503,
+            )
+        return page(
+            request,
+            "error.html",
+            {
+                "message": "База временно недоступна. Повторите действие позже.",
+                "incident_id": request_id.get(),
+            },
+            503,
         )
 
     @app.get("/health", summary="Проверка API")
@@ -94,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def ready(db: AsyncSession = Depends(get_db)) -> JSONResponse:
         try:
             await db.execute(text("SELECT 1"))
-        except SQLAlchemyError:
+        except (SQLAlchemyError, OSError, PostgresError):
             return JSONResponse({"status": "error", "database": "unavailable"}, 503)
         return JSONResponse({"status": "ok", "database": "ok"})
 
