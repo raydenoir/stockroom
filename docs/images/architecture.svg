@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="380" viewBox="0 0 920 380" role="img" aria-labelledby="title description">
+  <title id="title">Архитектура Stockroom</title>
+  <desc id="description">Покупатель и сотрудник обращаются к FastAPI через HTML или REST API. API и worker используют PostgreSQL. API параллельно запрашивает два провайдера доставки.</desc>
+  <style>
+    .canvas { fill: #f6f8fa; }
+    .node { fill: #ffffff; stroke: #57606a; stroke-width: 1.5; }
+    .edge { fill: none; stroke: #57606a; stroke-width: 2; }
+    .arrow { fill: #57606a; }
+    text { fill: #24292f; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-anchor: middle; }
+    .title { font-size: 20px; font-weight: 600; }
+    .label { font-size: 18px; }
+    .detail { font-size: 16px; }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #0d1117; }
+      .node { fill: #161b22; stroke: #8b949e; }
+      .edge { stroke: #8b949e; }
+      .arrow { fill: #8b949e; }
+      text { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path class="arrow" d="M0 0 L10 5 L0 10 Z"/>
+    </marker>
+  </defs>
+  <rect class="canvas" width="920" height="380" rx="12"/>
+  <g class="edge" marker-end="url(#arrow)">
+    <path d="M224 210 H286"/>
+    <path d="M508 68 H618"/>
+    <path d="M508 188 H560 V110 H618"/>
+    <path d="M508 232 H560 V304 H618"/>
+  </g>
+  <rect class="node" x="24" y="166" width="200" height="88" rx="8"/>
+  <text class="label" x="124" y="198">Покупатель</text>
+  <text class="label" x="124" y="226">Сотрудник</text>
+  <rect class="node" x="288" y="166" width="220" height="88" rx="8"/>
+  <text class="title" x="398" y="198">FastAPI</text>
+  <text class="label" x="398" y="226">HTML / REST API</text>
+  <rect class="node" x="288" y="24" width="220" height="88" rx="8"/>
+  <text class="title" x="398" y="57">Worker</text>
+  <text class="detail" x="398" y="85">Истечение резервов</text>
+  <path class="node" d="M620 64 C620 40 880 40 880 64 V144 C880 168 620 168 620 144 Z"/>
+  <ellipse class="node" cx="750" cy="64" rx="130" ry="18"/>
+  <text class="title" x="750" y="119">PostgreSQL</text>
+  <rect class="node" x="620" y="262" width="260" height="84" rx="8"/>
+  <text class="title" x="750" y="294">Стенд доставки</text>
+  <text class="label" x="750" y="322">Два провайдера</text>
+  <text class="detail" x="588" y="288">HTTP</text>
+</svg>

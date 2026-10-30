@@ -1,0 +1,60 @@
+@base = http://127.0.0.1:18080
+@token = paste-access-token
+@staffToken = paste-staff-access-token
+@store = 00000000-0000-0000-0000-000000000001
+@product = 00000000-0000-0000-0000-000000000101
+@order = paste-order-id
+
+### вход покупателя
+POST {{base}}/api/auth/token
+Content-Type: application/json
+
+{"username":"buyer","password":"demo-password"}
+
+### каталог с настоящими идентификаторами
+GET {{base}}/api/stores
+
+### остатки магазина
+GET {{base}}/api/stores/{{store}}/products
+
+### резерв, повторите без изменения для получения того же заказа
+POST {{base}}/api/orders
+Authorization: Bearer {{token}}
+Idempotency-Key: example-order-1
+Content-Type: application/json
+
+{"store_id":"{{store}}","items":[{"product_id":"{{product}}","quantity":1}]}
+
+### список, следующий cursor берём из next_cursor
+GET {{base}}/api/orders?limit=2&status=reserved
+Authorization: Bearer {{token}}
+
+### детали
+GET {{base}}/api/orders/{{order}}
+Authorization: Bearer {{token}}
+
+### отмена владельцем
+POST {{base}}/api/orders/{{order}}/cancel
+Authorization: Bearer {{token}}
+
+### вход сотрудника, подтвердить можно другой ещё не отменённый заказ
+POST {{base}}/api/auth/token
+Content-Type: application/json
+
+{"username":"staff","password":"demo-password"}
+
+### выдача
+POST {{base}}/api/orders/{{order}}/confirm
+Authorization: Bearer {{staffToken}}
+
+### продажи за полуоткрытый период UTC
+GET {{base}}/api/reports/sales?since=2026-10-01T00:00:00Z&until=2026-11-01T00:00:00Z
+Authorization: Bearer {{staffToken}}
+
+### состояние резервов
+GET {{base}}/api/reports/operations
+Authorization: Bearer {{staffToken}}
+
+### котировки
+GET {{base}}/api/delivery/quotes?postcode=420000
+Authorization: Bearer {{token}}
