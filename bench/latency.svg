@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="372" viewBox="0 0 800 372" font-family="Arial,sans-serif" fill="#ecf1f8">
+<rect width="800" height="372" rx="14" fill="#101722"/>
+<text x="28" y="40" font-weight="bold" font-size="21">Время создания заказа · p50, мс</text>
+<text x="545" y="39" fill="#91a2bc">● До</text>
+<text x="632" y="39" fill="#59d3ba">● После</text>
+<text x="28" y="89" font-size="17">Один товар</text>
+<text x="28" y="111" fill="#b9c9de">1 процесс</text>
+<rect x="216" y="75" width="344.7" height="16" rx="3" fill="#91a2bc"/>
+<text x="574.7" y="89">13.71</text>
+<rect x="216" y="99" width="293.1" height="16" rx="3" fill="#59d3ba"/>
+<text x="523.1" y="113">11.65</text>
+<text x="28" y="161" font-size="17">Один товар</text>
+<text x="28" y="183" fill="#b9c9de">2 процесса</text>
+<rect x="216" y="147" width="385.0" height="16" rx="3" fill="#91a2bc"/>
+<text x="615.0" y="161">15.31</text>
+<rect x="216" y="171" width="320.1" height="16" rx="3" fill="#59d3ba"/>
+<text x="550.1" y="185">12.73</text>
+<text x="28" y="233" font-size="17">32 товара</text>
+<text x="28" y="255" fill="#b9c9de">1 процесс</text>
+<rect x="216" y="219" width="348.1" height="16" rx="3" fill="#91a2bc"/>
+<text x="578.1" y="233">13.84</text>
+<rect x="216" y="243" width="293.2" height="16" rx="3" fill="#59d3ba"/>
+<text x="523.2" y="257">11.66</text>
+<text x="28" y="305" font-size="17">32 товара</text>
+<text x="28" y="327" fill="#b9c9de">2 процесса</text>
+<rect x="216" y="291" width="365.8" height="16" rx="3" fill="#91a2bc"/>
+<text x="595.8" y="305">14.55</text>
+<rect x="216" y="315" width="292.2" height="16" rx="3" fill="#59d3ba"/>
+<text x="522.2" y="329">11.62</text>
+</svg>
