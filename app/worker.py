@@ -10,7 +10,7 @@ from app.config import DatabaseSettings
 from app.database import Database
 from app.errors import DatabaseUnavailable
 from app.models import Order
-from app.order_service import _finish_order
+from app.order_transitions import finish_locked_order
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,7 @@ async def expire_reservations(database: Database, limit: int = 100) -> int:
                 if order is None:
                     break
                 candidate_id = order.id
-                await _finish_order(db, order, "expired", None)
+                await finish_locked_order(db, order, "expired", None)
         except DBAPIError as error:
             if candidate_id is None or getattr(error.orig, "sqlstate", None) != "55P03":
                 raise

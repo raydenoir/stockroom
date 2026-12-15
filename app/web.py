@@ -20,7 +20,9 @@ from app.catalog import list_products, list_stores
 from app.database import get_db
 from app.errors import ServiceError
 from app.models import Store, User
-from app.order_service import list_orders, read_order, reserve, transition
+from app.order_queries import list_orders, read_order
+from app.order_service import reserve
+from app.order_transitions import transition
 from app.quotes import quotes_for_request
 from app.schemas import OrderCreate
 

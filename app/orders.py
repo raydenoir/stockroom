@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.database import get_db
 from app.models import User
-from app.order_service import list_orders, read_order, reserve, transition
+from app.order_queries import list_orders, read_order
+from app.order_service import reserve
+from app.order_transitions import transition
 from app.schemas import (
     ErrorResponse,
     OrderCreate,
