@@ -29,6 +29,23 @@ async def test_reserve_stock_and_snapshot_price(client, database, actors, header
     assert UUID(order["id"])
 
 
+async def test_created_snapshot_matches_read_and_replay(client, actors, headers):
+    body = order_body(2)
+    body["items"].insert(0, {"product_id": str(SECOND_PRODUCT_ID), "quantity": 1})
+    auth = headers(actors["buyer"])
+    created = await client.post("/api/orders", json=body, headers=auth)
+    assert created.status_code == 201
+    detail = await client.get(created.headers["Location"], headers=auth)
+    body["items"].reverse()
+    replay = await client.post("/api/orders", json=body, headers=auth)
+    assert detail.status_code == replay.status_code == 200
+    assert created.json() == detail.json() == replay.json()
+    assert [i["product_id"] for i in created.json()["items"]] == [
+        str(PRODUCT_ID),
+        str(SECOND_PRODUCT_ID),
+    ]
+
+
 async def test_insufficient_second_item_rolls_back_the_whole_order(
     client, database, actors, headers
 ):

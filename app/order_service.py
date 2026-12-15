@@ -16,6 +16,8 @@ from app.observability import request_id
 from app.pagination import decode_cursor, encode_cursor
 from app.schemas import (
     OrderCreate,
+    OrderEventRead,
+    OrderItemRead,
     OrderPage,
     OrderRead,
     OrderStatus,
@@ -170,10 +172,11 @@ async def reserve(
         order.total_minor = sum(
             product.price_minor * quantities[product.id] for _, product in rows
         )
+        items = []
         for stock, product in rows:
             quantity = quantities[product.id]
             stock.reserved += quantity
-            db.add(
+            items.append(
                 OrderItem(
                     order_id=order.id,
                     product_id=product.id,
@@ -182,13 +185,24 @@ async def reserve(
                     price_minor=product.price_minor,
                 )
             )
-        db.add(
-            OrderEvent(
-                order_id=order.id, status="reserved", occurred_at=now, actor_id=user.id
-            )
+        event = OrderEvent(
+            order_id=order.id, status="reserved", occurred_at=now, actor_id=user.id
         )
+        db.add_all([*items, event])
         await db.flush()
-        result = await read_order(db, order.id, user)
+        # У нового заказа все позиции уже отсортированы по product_id.
+        # После flush известен и ID события. Повторный запрос читает состояние из БД.
+        result = OrderRead(
+            id=order.id,
+            user_id=order.user_id,
+            store_id=order.store_id,
+            status=order.status,
+            created_at=order.created_at,
+            expires_at=order.expires_at,
+            total_minor=order.total_minor,
+            items=[OrderItemRead.model_validate(item) for item in items],
+            history=[OrderEventRead.model_validate(event)],
+        )
     return result, True
 
 
